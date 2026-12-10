@@ -122,7 +122,7 @@ function readSpec() {
     section: sec,
     material: { E: NUM("E"), nu: NUM("nu"), fy: NUM("fy"), density: NUM("density") ?? 7850, name: `steel fy ${NUM("fy")} MPa` },
     analysis: { n_lengths: Math.round(NUM("n_lengths") || 50), lmin: NUM("lmin"), lmax: NUM("lmax"), n_eigs: 3, pure_modes: $("pure").checked ? "LDG" : "", classify: $("pure").checked },
-    member: { length: NUM("memL"), bc: $("bc").value, Cb: NUM("Cb") ?? 1, braced: $("braced").checked, global_source: $("gsrc").value },
+    member: { length: NUM("memL"), bc: $("bc").value, Cb: NUM("Cb") ?? 1, braced: $("braced").checked, global_source: $("gsrc").value, distortional_brace: NUM("distBrace") },
     actions,
     bending: { restrained: $("restrained").checked, sign: $("flip").checked ? -1 : 1 },
     dsm: { edition: $("edition").value },
@@ -143,7 +143,7 @@ function writeSpec(spec) {
   const m = spec.material || {}; set("E", m.E); set("nu", m.nu); set("fy", m.fy); set("density", m.density);
   const a = spec.analysis || {}; set("n_lengths", a.n_lengths); $("lmin").value = a.lmin ?? ""; $("lmax").value = a.lmax ?? "";
   if (a.pure_modes !== undefined) $("pure").checked = !!a.pure_modes;
-  const mem = spec.member || {}; set("memL", mem.length); set("bc", mem.bc); set("Cb", mem.Cb); $("braced").checked = !!mem.braced; set("gsrc", mem.global_source);
+  const mem = spec.member || {}; set("memL", mem.length); set("bc", mem.bc); set("Cb", mem.Cb); $("braced").checked = !!mem.braced; set("gsrc", mem.global_source); $("distBrace").value = mem.distortional_brace ?? "";
   if (spec.actions) ["P", "Mxx", "Myy"].forEach((k) => { $("act" + k).checked = spec.actions.includes(k); });
   if (spec.bending) { $("restrained").checked = spec.bending.restrained !== false; $("flip").checked = spec.bending.sign === -1; }
   if (spec.dsm) set("edition", spec.dsm.edition);
@@ -523,16 +523,17 @@ function toggleAnim() {
 /* ------------------------------------------------------------------ comparison */
 function loadCmp() { try { return JSON.parse(localStorage.getItem("cfsdsm.compare") || "[]"); } catch (e) { return []; } }
 function saveCmp(list) { try { localStorage.setItem("cfsdsm.compare", JSON.stringify(list)); } catch (e) { alertBox("Comparison could not be stored (browser storage full or blocked)."); } }
-function addToComparison() {
+function addToComparison(label) {
   const r = state.result; if (!r) return;
   const fam = state.families[r.section.family];
   const sp = r.input.section;
-  const name = (fam ? fam.label : "Custom") + (sp.params ? " " + Object.entries(sp.params).filter(([k]) => k !== "lip_angle" || sp.params[k]).map(([k, v]) => `${k}${v}`).join(" ") : "") + ` t${sp.t}`;
+  const name = (typeof label === "string" && label) ? label : (fam ? fam.label : "Custom") + (sp.params ? " " + Object.entries(sp.params).filter(([k]) => k !== "lip_angle" || sp.params[k]).map(([k, v]) => `${k}${v}`).join(" ") : "") + ` t${sp.t}`;
   const entry = { name, when: new Date().toISOString(), spec: r.input, section: { nodes: r.section.nodes, elements: r.section.elements }, mass: r.mass_per_m, A: r.properties.A, Ixx: r.properties.Ixx, actions: {} };
   for (const [a, ar] of Object.entries(r.actions)) {
     const d = ar.dsm, c = ar.critical, gl = ar.global.fsm && ar.global.fsm.load_factor_global;
     entry.actions[a] = { ref: ar.ref_load, Rn: d.Rn ?? null, LRFD: d.design ? d.design.LRFD.value : null, ASD: d.design ? d.design.ASD.value : null, gov: d.governing_mode || d.error,
       crL: c.L ? c.L.load_factor * ar.ref_load : null, crD: c.D ? c.D.load_factor * ar.ref_load : null, crG: gl ? gl * ar.ref_load : null,
+      el: d.elastic || null, nom: d.nominal || null, slender: d.slenderness || null, hw: d.critical_half_wavelengths || null, brace: d.distortional_brace ? d.distortional_brace.length : null,
       lengths: ar.signature.lengths, cr: ar.signature.load_factor.map((v) => v * ar.ref_load) };
   }
   const list = loadCmp(); list.push(entry); saveCmp(list);
@@ -558,6 +559,7 @@ function renderCompare() {
     h += `<td><button data-del="${k}" type="button">Remove</button> <button data-load="${k}" type="button">Load</button></td></tr>`;
   });
   $("cmpTable").innerHTML = h;
+  renderCmpDetail(list, acts);
   $("cmpTable").querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { const l = loadCmp(); l.splice(+b.dataset.del, 1); saveCmp(l); renderCompare(); });
   $("cmpTable").querySelectorAll("[data-load]").forEach((b) => b.onclick = () => { writeSpec(loadCmp()[+b.dataset.load].spec); switchTab("design"); schedulePreview(); });
   if (!window.Plotly) return;
@@ -569,6 +571,79 @@ function renderCompare() {
   const ymax = 3 * Math.max(...ents.map((e) => Math.min(...e.actions[a].cr))) / ACT[a].div;
   Plotly.react("cmpSig", ents.map((e, k) => ({ x: e.actions[a].lengths, y: e.actions[a].cr.map((v) => v / ACT[a].div), mode: "lines", name: `${list.indexOf(e) + 1}`, line: { color: palette[list.indexOf(e) % 8] } })),
     { margin: { l: 60, r: 10, t: 10, b: 40 }, xaxis: { type: "log", title: "Half-wavelength (mm)" }, yaxis: { title: `${ACT[a].sym}cr (${ACT[a].unit})`, range: [0, ymax] }, legend: { orientation: "h" }, font: { size: 10 } }, { responsive: true, displaylogo: false });
+}
+/* side-by-side DSM detail: every entry against entry 1 (the reference) */
+const pct = (a, b) => (a == null || b == null || !b) ? null : 100 * (a / b - 1);
+const sgn = (v, d = 1) => v == null || !isFinite(v) ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+function cmpRows(e, a) {
+  const x = e.actions[a]; if (!x) return null;
+  const div = ACT[a].div, s = ACT[a].sym, el = x.el || {}, nom = x.nom || {}, sl = x.slender || {}, hw = x.hw || {};
+  const ec = a === "P" ? [el.Pcrl, el.Pcrd, el.Pcre] : [el.Mcrl, el.Mcrd, el.Mcre];
+  return [
+    ["Mass (kg/m)", e.mass, 4, true],
+    [`${s}<sub>y</sub> (${ACT[a].unit})`, x.ref / div, 4],
+    [`${s}<sub>crℓ</sub> / ${s}<sub>y</sub>`, ec[0] != null ? ec[0] / x.ref : null, 3],
+    [`${s}<sub>crd</sub> / ${s}<sub>y</sub>`, ec[1] != null ? ec[1] / x.ref : null, 3],
+    ["Distortional half-wavelength used (mm)", hw.distortional, 4, false, x.brace ? " (brace L<sub>m</sub>)" : " (free minimum)"],
+    ["λ<sub>ℓ</sub>", sl.lambda_l, 3, true],
+    ["λ<sub>d</sub>", sl.lambda_d, 3, true],
+    [`${s}<sub>nℓ</sub> local (${ACT[a].unit})`, nom.local != null ? nom.local / div : null, 4],
+    [`${s}<sub>nd</sub> distortional (${ACT[a].unit})`, nom.distortional != null ? nom.distortional / div : null, 4],
+    [`${s}<sub>n</sub> DSM (${ACT[a].unit})`, x.Rn != null ? x.Rn / div : null, 4],
+    ["Governing mode", x.gov, 0],
+    [`${s}<sub>n</sub> per kg/m`, x.Rn != null ? x.Rn / div / e.mass : null, 4],
+  ];
+}
+function renderCmpDetail(list, acts) {
+  const box = $("cmpVerdict"); if (!box) return;
+  const a = acts.includes("Mxx") ? "Mxx" : acts[0];
+  if (list.length < 2 || !a || !list[0].actions[a]) { box.innerHTML = ""; return; }
+  const ref = list[0], rr = cmpRows(ref, a);
+  let h = `<div class="tableWrap"><table class="cmpDetail"><tr><th>${a}: DSM detail</th>`;
+  list.forEach((e, k) => { h += `<th class="num">${k + 1}. ${esc(e.name)}</th>` + (k ? `<th class="num">Δ vs 1</th>` : ""); });
+  h += `</tr>`;
+  const rows = list.map((e) => cmpRows(e, a));
+  rr.forEach((row, i) => {
+    h += `<tr><td>${row[0]}</td>`;
+    rows.forEach((r, k) => {
+      const v = r ? r[i][1] : null;
+      h += `<td class="num">${row[2] === 0 ? esc(v || "–") : fmt(v, row[2])}${r && r[i][4] ? `<span class="small muted">${r[i][4]}</span>` : ""}</td>`;
+      if (k) h += `<td class="num">${row[2] === 0 ? "" : sgn(pct(v, row[1]))}</td>`;
+    });
+    h += `</tr>`;
+  });
+  h += `</table></div>`;
+  const lines = list.slice(1).map((e, k) => {
+    const x = e.actions[a], x0 = ref.actions[a]; if (!x || !x0 || x.Rn == null || x0.Rn == null) return "";
+    const dm = pct(e.mass, ref.mass), dr = pct(x.Rn, x0.Rn), ok = x.Rn >= x0.Rn;
+    return `<div class="${ok ? "okbox" : "warnbox"}"><span class="badge ${ok ? "good" : "bad"}">${ok ? "DSM confirms" : "DSM does not confirm"}</span> `
+      + `${k + 2}. ${esc(e.name)} is ${sgn(dm)} in mass and ${sgn(dr)} in DSM ${ACT[a].sym}<sub>n</sub> against 1. ${esc(ref.name)} `
+      + `(${fmt(x.Rn / ACT[a].div, 4)} vs ${fmt(x0.Rn / ACT[a].div, 4)} ${ACT[a].unit}, ${esc(x.gov)} vs ${esc(x0.gov)} governs).</div>`;
+  }).join("");
+  const braces = new Set(list.map((e) => e.actions[a] ? e.actions[a].brace : null));
+  const note = braces.size > 1 ? `<div class="warnbox">The entries do not all use the same distortional brace spacing, so the comparison is not like for like.</div>` : "";
+  box.innerHTML = lines + note + h;
+}
+async function loadComparisonSet(file) {
+  let set;
+  try { set = JSON.parse(await file.text()); } catch (e) { alertBox("Comparison set is not valid JSON: " + e.message); return; }
+  const entries = Array.isArray(set) ? set : set.entries;
+  if (!Array.isArray(entries) || !entries.length) { alertBox("Comparison set has no entries (expected {\"entries\": [{\"label\", \"spec\"}]})."); return; }
+  saveCmp([]); renderCompare(); switchTab("design");
+  for (const [k, en] of entries.entries()) {
+    writeSpec(en.spec || en.input || en); schedulePreview();
+    $("progMsg").textContent = `Comparison set: analysing ${k + 1} of ${entries.length} (${en.label || "section"})…`;
+    state.result = null;
+    await runAnalysis();
+    if (!state.result) { alertBox(`Entry ${k + 1} (${en.label || "section"}) could not be analysed; the set was stopped.`); return; }
+    addToComparison(en.label);
+  }
+  switchTab("compare");
+}
+function saveComparisonSet() {
+  const list = loadCmp();
+  if (!list.length) { alertBox("Nothing to save: the comparison is empty."); return; }
+  download("comparison_set.json", JSON.stringify({ title: "cfsdsm comparison set", entries: list.map((e) => ({ label: e.name, spec: e.spec })) }, null, 1), "application/json");
 }
 function compareCsv() {
   const list = loadCmp();
@@ -698,7 +773,7 @@ function wire() {
     buildParamFields(f); renderCustomTables(); schedulePreview();
   };
   ["t", "r", "oto", "flat_size", "min_flat", "arc", "E", "nu", "fy", "density", "restrained", "flip", "maxEl"].forEach((id) => $(id).addEventListener("input", schedulePreview));
-  ["memL", "bc", "Cb", "gsrc", "edition", "braced", "actP", "actMxx", "actMyy", "n_lengths", "lmin", "lmax", "pure"].forEach((id) => $(id).addEventListener("input", markStale));
+  ["memL", "bc", "Cb", "distBrace", "gsrc", "edition", "braced", "actP", "actMxx", "actMyy", "n_lengths", "lmin", "lmax", "pure"].forEach((id) => $(id).addEventListener("input", markStale));
   $("toCustom").onclick = () => { if (!state.section || !state.section.section) return; state.custom = { nodes: state.section.section.nodes.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]), elements: state.section.section.elements.map((e) => [e[0], e[1], e[2]]) }; $("family").value = "custom"; $("maxEl").value = 0; buildParamFields("custom"); renderCustomTables(); schedulePreview(); };
   $("addNode").onclick = () => { const c = state.custom; if (!c) return; const n = c.nodes.length, last = c.nodes[n - 1]; c.nodes.push([last[0] + 10, last[1]]); c.elements.push([n - 1, n, NUM("t")]); renderCustomTables(); schedulePreview(); };
   $("delNode").onclick = () => { const c = state.custom; if (!c || c.nodes.length < 3) return; const n = c.nodes.length - 1; c.nodes.pop(); c.elements = c.elements.filter((e) => e[0] !== n && e[1] !== n); renderCustomTables(); schedulePreview(); };
@@ -706,7 +781,7 @@ function wire() {
   $("specFile").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const d = JSON.parse(await f.text()); writeSpec(d.input || d); switchTab("design"); schedulePreview(); } catch (err) { $("reportMsg").textContent = "Could not read spec: " + err.message; } e.target.value = ""; };
   $("expJson").onclick = () => exportSection("json"); $("expCsv").onclick = () => exportSection("csv"); $("expDxf").onclick = () => exportSection("dxf");
   $("run").onclick = runAnalysis;
-  $("addCmp").onclick = addToComparison;
+  $("addCmp").onclick = () => addToComparison();
   $("reset").onclick = () => { state.custom = null; state.mfgRules = null; $("mfgRules").value = ""; writeSpec(state.defaultSpec); schedulePreview(); };
   $("ySeg").querySelectorAll("button").forEach((b) => b.onclick = () => { $("ySeg").querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b)); state.y = b.dataset.y; if (state.result) plotSignature(); });
   $("viewSeg").querySelectorAll("button").forEach((b) => b.onclick = () => { $("viewSeg").querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b)); state.view = b.dataset.v; if (window.Plotly) Plotly.purge("modePlot"); drawMode(1); });
@@ -717,6 +792,8 @@ function wire() {
   $("mfgDefault").onclick = () => { state.mfgRules = null; $("mfgRules").value = ""; schedulePreview(); };
   $("cmpClear").onclick = () => { saveCmp([]); renderCompare(); };
   $("cmpCsv").onclick = compareCsv;
+  $("cmpSetFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) loadComparisonSet(f); };
+  $("cmpSetSave").onclick = saveComparisonSet;
   $("xReport").onclick = htmlReport;
   $("xJson").onclick = () => need() && download("cfsdsm_result.json", JSON.stringify(state.result), "application/json");
   $("xSpec").onclick = () => download("cfsdsm_spec.json", JSON.stringify(state.result ? state.result.input : readSpec(), null, 1), "application/json");

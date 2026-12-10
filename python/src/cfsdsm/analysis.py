@@ -34,6 +34,7 @@ DEFAULT_SPEC = {
         "Cb": 1.0,
         "braced": False,
         "global_source": "fsm",
+        "distortional_brace": None,
     },
     "actions": ["P", "Mxx"],
     "bending": {"restrained": True, "sign": 1},
@@ -150,7 +151,8 @@ def analyse(spec: dict, progress=None) -> dict:
             "global": glob,
             "ref_load": sig.ref_load,
         }
-        res_act["dsm"] = run_dsm(act, sig.ref_load, crit, glob, mem, spec["dsm"].get("edition", "S100-16"))
+        res_act["dsm"] = run_dsm(act, sig.ref_load, crit, glob, mem, spec["dsm"].get("edition", "S100-16"),
+                                 curve=(sig.lengths, sig.load_factor))
         out["actions"][act] = res_act
     out["versions"] = {"cfsdsm": __version__, "pycufsm": fsm.pycufsm_version(), "numpy": np.__version__}
     out["runtime_s"] = time.time() - t0
@@ -194,7 +196,28 @@ def global_member(sec, props, mat, load, mem) -> dict:
     return res
 
 
-def run_dsm(act, ref, crit, glob, mem, edition) -> dict:
+def distortional_at_brace(crit_D: dict | None, Lm, curve) -> dict | None:
+    """Distortional critical point read at the brace spacing ``Lm``.
+
+    AISI S100-16 Appendix 2 (2.3.3.3, symbol L_m): where discrete restraints that restrict
+    distortional buckling are closer than the free distortional half-wavelength
+    (L_m < L_crd), the distortional critical value may be taken from the conventional
+    signature curve at L_m. Returns None when no brace is given or L_m >= L_crd.
+    """
+    if not Lm or crit_D is None or curve is None:
+        return None
+    Lm = float(Lm)
+    if Lm <= 0 or Lm >= float(crit_D["length"]):
+        return None
+    x, y = (np.asarray(v, float) for v in curve)
+    if Lm < x[0] or Lm > x[-1]:
+        return None
+    lf = float(np.interp(math.log(Lm), np.log(x), y))
+    return {"length": Lm, "load_factor": lf, "free_length": float(crit_D["length"]),
+            "free_load_factor": float(crit_D["load_factor"]), "source": "conventional FSM at brace spacing L_m"}
+
+
+def run_dsm(act, ref, crit, glob, mem, edition, curve=None) -> dict:
     if act not in ("P", "Mxx", "Myy"):
         return {"error": "DSM not available for this action."}
     notes = []
@@ -203,6 +226,14 @@ def run_dsm(act, ref, crit, glob, mem, edition) -> dict:
     if L is None:
         return {"error": "No local critical point identified; extend the half-wavelength range."}
     lcrl = L["load_factor"] * ref
+    braceD = distortional_at_brace(D, mem.get("distortional_brace"), curve) if act != "P" else None
+    if braceD is not None:
+        notes.append(f"Distortional critical value read at the brace spacing L_m = {braceD['length']:.0f} mm, shorter than "
+                     f"the free half-wavelength L_crd = {braceD['free_length']:.0f} mm (AISI S100-16 App. 2, 2.3.3.3).")
+        D = braceD
+    elif mem.get("distortional_brace") and D is not None and act != "P":
+        notes.append(f"Brace spacing L_m = {float(mem['distortional_brace']):.0f} mm is not shorter than L_crd = "
+                     f"{D['length']:.0f} mm: free distortional minimum used.")
     lcrd = D["load_factor"] * ref if D else None
     if D is None:
         notes.append("No distortional critical point found: distortional check omitted.")
@@ -235,4 +266,6 @@ def run_dsm(act, ref, crit, glob, mem, edition) -> dict:
     d = r.to_dict()
     d["notes"] = notes + list(crit.get("warnings", []))
     d["critical_half_wavelengths"] = {"local": L["length"], "distortional": D["length"] if D else None}
+    if braceD is not None:
+        d["distortional_brace"] = braceD
     return d

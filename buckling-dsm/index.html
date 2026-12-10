@@ -97,6 +97,7 @@
         <div class="field"><label for="memL">Member length (mm)</label><input id="memL" type="number" step="10" value="3000"></div>
         <div class="field"><label for="bc">End conditions</label><select id="bc"><option value="S-S">Pinned, warping free (S-S)</option><option value="C-C">Fixed both ends (C-C)</option><option value="S-C">Pinned and fixed (S-C)</option><option value="C-F">Cantilever (C-F)</option><option value="C-G">Fixed and guided (C-G)</option></select></div>
         <div class="field"><label for="Cb"><i>C</i><sub>b</sub></label><input id="Cb" type="number" step="0.01" value="1.0"></div>
+        <div class="field"><label for="distBrace" title="Distance between discrete restraints that restrict distortional buckling (AISI S100-16 App. 2, 2.3.3.3). When shorter than the free distortional half-wavelength, M_crd is read from the signature curve at this length. Leave blank for none.">Distortional brace spacing <i>L</i><sub>m</sub> (mm, blank = none)</label><input id="distBrace" type="number" step="10" placeholder="none"></div>
         <div class="field"><label for="gsrc">Global buckling from</label><select id="gsrc"><option value="fsm">FSM at member length</option><option value="analytical">Closed form (AISI)</option></select></div>
         <div class="field"><label for="edition">DSM edition</label><select id="edition"><option value="S100-16">AISI S100-16</option><option value="S100-24">AISI S100-24 (experimental, compression only)</option></select></div>
       </div>
@@ -189,8 +190,9 @@
   <section class="col wide">
     <div class="card">
       <div class="plotHead"><h2>Comparison</h2>
-        <div class="btnRow"><button id="cmpCsv" type="button">Export table (CSV)</button><button id="cmpClear" class="danger" type="button">Clear</button></div></div>
-      <p class="small muted">Add analysed sections with “Add to comparison” on the analysis tab. Entries are stored in this browser only.</p>
+        <div class="btnRow"><label class="fileBtn" title="Load a comparison set (JSON) and analyse every section in it with this tool">Load comparison set<input id="cmpSetFile" type="file" accept=".json,application/json"></label><button id="cmpSetSave" type="button" title="Save the current entries as a comparison set that can be loaded again">Save comparison set</button><button id="cmpCsv" type="button">Export table (CSV)</button><button id="cmpClear" class="danger" type="button">Clear</button></div></div>
+      <p class="small muted">Add analysed sections with “Add to comparison” on the analysis tab, or load a comparison set: each section in it is re-analysed here, so the table is this tool's own FSM and DSM result. The first entry is the reference for the Δ columns. Entries are stored in this browser only.</p>
+      <div id="cmpVerdict"></div>
       <div class="tableWrap"><table id="cmpTable"></table></div>
     </div>
     <div class="grid2 cards">

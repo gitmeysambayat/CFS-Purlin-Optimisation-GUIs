@@ -20,7 +20,7 @@ NumPy is kept below 2.3 because parts of pyCUFSM fail with newer NumPy. The vend
 ```
 python -m cfsdsm --print-default > spec.json     # edit the section, material, member and actions
 python -m cfsdsm spec.json -o result.json --csv-dir curves
-python -m pytest -q                              # 42 validation and regression tests
+python -m pytest -q                              # 44 validation and regression tests
 ```
 
 From Python: `from cfsdsm import analysis; analysis.analyse(spec)` (see `../docs/integration.md`).
