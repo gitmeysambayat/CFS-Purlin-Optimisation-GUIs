@@ -1,0 +1,39 @@
+{
+ "files": [
+  "python/src/cfsdsm/__init__.py",
+  "python/src/cfsdsm/__main__.py",
+  "python/src/cfsdsm/_vendor.py",
+  "python/src/cfsdsm/analysis.py",
+  "python/src/cfsdsm/cfsm.py",
+  "python/src/cfsdsm/dsm.py",
+  "python/src/cfsdsm/eurocode/__init__.py",
+  "python/src/cfsdsm/fsm.py",
+  "python/src/cfsdsm/geometry.py",
+  "python/src/cfsdsm/global_buckling.py",
+  "python/src/cfsdsm/io.py",
+  "python/src/cfsdsm/manufacturing.py",
+  "python/src/cfsdsm/properties.py",
+  "python/src/cfsdsm/webapi.py",
+  "vendor/pycufsm/__init__.py",
+  "vendor/pycufsm/_types.py",
+  "vendor/pycufsm/_version.py",
+  "vendor/pycufsm/fsm.py",
+  "vendor/pycufsm/helpers.py",
+  "vendor/pycufsm/post/__init__.py",
+  "vendor/pycufsm/post/helpers.py",
+  "vendor/pycufsm/pre/__init__.py",
+  "vendor/pycufsm/pre/cutwp.py",
+  "vendor/pycufsm/pre/geometry.py",
+  "vendor/pycufsm/pre/stresses.py",
+  "vendor/pycufsm/pre/template.py",
+  "vendor/pycufsm/solve/__init__.py",
+  "vendor/pycufsm/solve/analysis.py",
+  "vendor/pycufsm/solve/analysis_p.py",
+  "vendor/pycufsm/solve/cfsm.py"
+ ],
+ "packages": [
+  "numpy",
+  "scipy"
+ ],
+ "pyodide": "0.27.7"
+}

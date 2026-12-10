@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFS buckling and DSM: finite strip analysis and Direct Strength Method</title>
+<link rel="icon" href="assets/favicon_3dmbc.png">
+<link rel="stylesheet" href="assets/app.css">
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js" charset="utf-8"></script>
+</head>
+<body>
+<header>
+  <div class="hbar">
+    <div class="titleWrap">
+      <h1 class="title">Cold-formed steel sections: FSM and cFSM buckling, and Direct Strength Method</h1>
+      <div class="metaLine">Meysam Bayat · City St George’s, University of London · <a href="../index.html">All research tools</a> · <a href="#methods" id="lnkMethods">Methods and limitations</a> · Research tool: AISI S100 DSM, not Eurocode; manufacturing limits are placeholders; <span class="badge warn">experimental</span> items are not validated.</div>
+    </div>
+    <div class="seg" role="tablist" aria-label="Module" id="mainTabs">
+      <button class="active" data-tab="design" role="tab">Analysis and design</button>
+      <button data-tab="compare" role="tab">Compare sections</button>
+      <button data-tab="report" role="tab">Export and report</button>
+      <button data-tab="methods" role="tab">Methods and limitations</button>
+    </div>
+    <div id="engineStatus" class="engine"><span class="dot"></span><span id="engineMsg">Starting…</span></div>
+    <div class="brandBox" aria-label="Laboratory and institutional logos">
+      <img class="labBrand" src="assets/3DMBC_logo.png" alt="3DMBC logo">
+      <img class="cityBrand" src="assets/city-st-georges-responsive-logo.svg" alt="City St George’s, University of London logo">
+    </div>
+  </div>
+</header>
+
+<main id="tab-design" class="tab">
+  <!-- ======================= INPUTS ======================= -->
+  <section class="col inputs">
+    <div class="seg small paneTabs" id="inTabs"><button class="active" data-pane="sec">Section</button><button data-pane="mat">Material and FSM</button><button data-pane="mem">Member and design</button></div>
+    <div class="card" data-in="sec">
+      <h2>Section geometry</h2>
+      <div class="field"><label for="family">Family</label><select id="family"></select></div>
+      <div id="paramFields"></div>
+      <div class="grid2">
+        <div class="field"><label for="t">Thickness <i>t</i> (mm)</label><input id="t" type="number" step="0.05" min="0.1" value="1.5"></div>
+        <div class="field"><label for="r">Inside radius <i>r</i> (mm)</label><input id="r" type="number" step="0.5" min="0" value="3"></div>
+      </div>
+      <label class="check"><input id="oto" type="checkbox"> Dimensions are out-to-out (else centreline)</label>
+      <details>
+        <summary>Mesh</summary>
+        <div class="grid3">
+          <div class="field"><label for="flat_size">Flat element (mm)</label><input id="flat_size" type="number" step="1" min="1" value="10"></div>
+          <div class="field"><label for="min_flat">Min. per flat</label><input id="min_flat" type="number" step="1" min="1" value="2"></div>
+          <div class="field"><label for="arc">Per corner</label><input id="arc" type="number" step="1" min="0" value="4"></div>
+        </div>
+      </details>
+      <details id="customBox">
+        <summary>Custom section: nodes and elements</summary>
+        <p class="small muted">Edit coordinates (mm, centreline) and connectivity (0-based node ids). In custom mode you can drag nodes in the preview.</p>
+        <div class="btnRow"><button id="toCustom" type="button">Copy current section to custom</button><button id="addNode" type="button">Add node at end</button><button id="delNode" type="button">Remove last node</button></div>
+        <div class="tableWrap"><table class="edit" id="nodeTable"><thead><tr><th>#</th><th>x</th><th>y</th></tr></thead><tbody></tbody></table></div>
+        <div class="tableWrap"><table class="edit" id="elemTable"><thead><tr><th>#</th><th>i</th><th>j</th><th>t</th></tr></thead><tbody></tbody></table></div>
+        <div class="field"><label for="maxEl">Subdivide elements longer than (mm, 0 = off)</label><input id="maxEl" type="number" min="0" step="1" value="10"></div>
+      </details>
+      <div class="btnRow">
+        <label class="fileBtn">Import section<input id="importFile" type="file" accept=".json,.csv,.dxf,.txt"></label>
+        <button id="expJson" type="button">JSON</button><button id="expCsv" type="button">CSV</button><button id="expDxf" type="button">DXF</button>
+      </div>
+    </div>
+
+    <div class="card" data-in="mat">
+      <h2>Material</h2>
+      <div class="grid2">
+        <div class="field"><label for="E"><i>E</i> (MPa)</label><input id="E" type="number" step="1000" value="203000"></div>
+        <div class="field"><label for="nu"><i>ν</i></label><input id="nu" type="number" step="0.01" value="0.3"></div>
+        <div class="field"><label for="fy"><i>f</i><sub>y</sub> (MPa)</label><input id="fy" type="number" step="5" value="350"></div>
+        <div class="field"><label for="density">Density (kg/m³)</label><input id="density" type="number" step="10" value="7850"></div>
+      </div>
+    </div>
+
+    <div class="card" data-in="mat">
+      <h2>Analysis (FSM)</h2>
+      <div class="field"><label>Actions</label>
+        <div class="checks"><label class="check"><input type="checkbox" id="actP" checked> Compression <i>P</i></label>
+        <label class="check"><input type="checkbox" id="actMxx" checked> Major-axis bending <i>M</i><sub>xx</sub></label>
+        <label class="check"><input type="checkbox" id="actMyy"> Minor-axis <i>M</i><sub>yy</sub> <span class="badge warn">experimental</span></label></div>
+      </div>
+      <div class="grid3">
+        <div class="field"><label for="n_lengths">Half-wavelengths</label><input id="n_lengths" type="number" min="10" max="120" value="50"></div>
+        <div class="field"><label for="lmin">Min (mm)</label><input id="lmin" type="number" placeholder="auto"></div>
+        <div class="field"><label for="lmax">Max (mm)</label><input id="lmax" type="number" placeholder="auto"></div>
+      </div>
+      <label class="check"><input id="pure" type="checkbox" checked> cFSM pure L, D, G curves and modal classification</label>
+      <label class="check"><input id="restrained" type="checkbox" checked> Bending about geometric axes (restrained, as for a laterally supported purlin)</label>
+      <label class="check"><input id="flip" type="checkbox"> Reverse bending sign (other flange in compression)</label>
+    </div>
+
+    <div class="card" data-in="mem">
+      <h2>Member and design</h2>
+      <div class="grid2">
+        <div class="field"><label for="memL">Member length (mm)</label><input id="memL" type="number" step="10" value="3000"></div>
+        <div class="field"><label for="bc">End conditions</label><select id="bc"><option value="S-S">Pinned, warping free (S-S)</option><option value="C-C">Fixed both ends (C-C)</option><option value="S-C">Pinned and fixed (S-C)</option><option value="C-F">Cantilever (C-F)</option><option value="C-G">Fixed and guided (C-G)</option></select></div>
+        <div class="field"><label for="Cb"><i>C</i><sub>b</sub></label><input id="Cb" type="number" step="0.01" value="1.0"></div>
+        <div class="field"><label for="gsrc">Global buckling from</label><select id="gsrc"><option value="fsm">FSM at member length</option><option value="analytical">Closed form (AISI)</option></select></div>
+        <div class="field"><label for="edition">DSM edition</label><select id="edition"><option value="S100-16">AISI S100-16</option><option value="S100-24">AISI S100-24 (experimental, compression only)</option></select></div>
+      </div>
+      <label class="check"><input id="braced" type="checkbox"> Fully braced against lateral-torsional buckling</label>
+    </div>
+
+    <div class="card runCard">
+      <div class="btnRow">
+        <button id="run" class="primary" type="button">Run analysis</button>
+        <button id="addCmp" type="button" disabled>Add to comparison</button>
+        <button id="reset" class="danger" type="button">Reset</button>
+      </div>
+      <div class="progress" id="progress"><div class="bar" id="progBar"></div></div>
+      <div class="small muted" id="progMsg"></div>
+    </div>
+  </section>
+
+  <!-- ======================= PLOTS ======================= -->
+  <section class="col plots">
+    <div class="card">
+      <div class="plotHead"><h2>Section</h2><span class="small muted" id="secInfo"></span></div>
+      <div id="secSvgWrap"><svg id="secSvg" viewBox="0 0 400 300" role="img" aria-label="Section preview"></svg></div>
+      <div id="checkList" class="small"></div>
+    </div>
+    <div class="card">
+      <div class="plotHead">
+        <h2>Signature curve</h2>
+        <div class="seg small" id="actSeg"></div>
+        <div class="seg small" id="ySeg"><button class="active" data-y="lf">Load factor</button><button data-y="abs">kN or kN·m</button></div>
+      </div>
+      <div id="sigEmpty" class="infobox">The signature curve appears after the analysis has run. Press <b>Run analysis</b> (bottom of the inputs); it takes about 15 to 30 s in the browser.</div>
+      <div id="sigPlot" class="plot"></div>
+      <div class="small muted sigHint">Click any point on the curve to show its buckled shape. Participation (%) of global (G), distortional (D), local (L) and other (O) deformation is shown underneath.</div>
+      <div id="partPlot" class="plot short"></div>
+    </div>
+    <div class="card">
+      <div class="plotHead">
+        <h2>Buckling mode</h2>
+        <span class="small" id="modeInfo"></span>
+      </div>
+      <div class="btnRow">
+        <div class="seg small" id="viewSeg"><button class="active" data-v="2d">2D section</button><button data-v="3d">3D member</button></div>
+        <label class="small">Amplification <input id="amp" type="range" min="0.02" max="0.4" step="0.01" value="0.12"></label>
+        <label class="small">Half-waves in 3D <input id="nhw" type="number" min="1" max="10" value="1" style="width:46px"></label>
+        <button id="anim" type="button">Animate</button>
+      </div>
+      <div id="modeEmpty" class="infobox">Run the analysis, then click a point on the signature curve to see its buckled shape.</div>
+      <div id="modePlot" class="plot tall"></div>
+    </div>
+    <div class="card critCard">
+      <h2>Elastic buckling</h2>
+      <div id="critBox" class="small muted">Run the analysis to identify critical values.</div>
+    </div>
+  </section>
+
+  <!-- ======================= OUTPUTS ======================= -->
+  <section class="col outputs">
+    <div class="seg small paneTabs" id="outTabs"><button class="active" data-pane="chk">Pass / fail</button><button data-pane="dsm">DSM</button><button data-pane="prop">Properties</button><button data-pane="mfg">Manufacturing</button></div>
+    <div class="card" id="checkCard" data-out="chk">
+      <h2>Design check (pass or fail)</h2>
+      <p class="small muted">Enter the design actions from your load combination. Utilisation = action / design resistance from the DSM below.</p>
+      <div class="grid2">
+        <div class="field"><label for="Pu">Axial compression <i>P</i>* (kN)</label><input id="Pu" type="number" step="1" min="0" value="20"></div>
+        <div class="field"><label for="Mu">Major-axis moment <i>M</i>*<sub>x</sub> (kN·m)</label><input id="Mu" type="number" step="0.1" min="0" value="3"></div>
+        <div class="field"><label for="Myu">Minor-axis moment <i>M</i>*<sub>y</sub> (kN·m)</label><input id="Myu" type="number" step="0.1" min="0" value="0"></div>
+        <div class="field"><label for="basis">Design basis</label><select id="basis"><option value="LRFD">LRFD (factored actions, φR<sub>n</sub>)</option><option value="ASD">ASD (service actions, R<sub>n</sub>/Ω)</option></select></div>
+      </div>
+      <div id="passBox" class="small muted">Run the analysis to check the section.</div>
+    </div>
+    <div class="card" data-out="prop">
+      <h2>Section properties</h2>
+      <table id="propTable"></table>
+    </div>
+    <div class="card" data-out="dsm">
+      <h2>DSM resistance</h2>
+      <div id="dsmBox" class="small muted">No results yet.</div>
+    </div>
+    <div class="card" data-out="mfg">
+      <h2>Manufacturing screen</h2>
+      <div id="mfgBox" class="small"></div>
+      <details><summary>Edit rules (JSON)</summary>
+        <textarea id="mfgRules" rows="10" spellcheck="false"></textarea>
+        <div class="btnRow"><button id="mfgApply" type="button">Apply rules</button><button id="mfgDefault" type="button">Default rules</button></div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<main id="tab-compare" class="tab hide">
+  <section class="col wide">
+    <div class="card">
+      <div class="plotHead"><h2>Comparison</h2>
+        <div class="btnRow"><button id="cmpCsv" type="button">Export table (CSV)</button><button id="cmpClear" class="danger" type="button">Clear</button></div></div>
+      <p class="small muted">Add analysed sections with “Add to comparison” on the analysis tab. Entries are stored in this browser only.</p>
+      <div class="tableWrap"><table id="cmpTable"></table></div>
+    </div>
+    <div class="grid2 cards">
+      <div class="card"><h2>Sections (same scale)</h2><div id="cmpShapes" class="plot"></div></div>
+      <div class="card"><div class="plotHead"><h2>Signature curves</h2><div class="seg small" id="cmpAct"></div></div><div id="cmpSig" class="plot"></div></div>
+    </div>
+  </section>
+</main>
+
+<main id="tab-report" class="tab hide">
+  <section class="col wide">
+    <div class="card">
+      <h2>Exports</h2>
+      <p class="small muted">Everything is generated in the browser from the last analysis. The JSON file contains the full input and software versions, so a run can be reproduced exactly (in the browser via “Load analysis spec” or with <code>python -m cfsdsm spec.json</code>).</p>
+      <div class="btnRow">
+        <button id="xReport" class="primary" type="button">HTML report</button>
+        <button id="xJson" type="button">Full results (JSON)</button>
+        <button id="xSpec" type="button">Analysis spec (JSON)</button>
+        <button id="xCurves" type="button">Signature curves (CSV)</button>
+        <button id="xDsm" type="button">DSM summary (CSV)</button>
+        <button id="xMode" type="button">Current mode shape (CSV)</button>
+        <button id="xSigSvg" type="button">Signature plot (SVG)</button>
+        <button id="xSigPng" type="button">Signature plot (PNG)</button>
+        <button id="xSecSvg" type="button">Section (SVG)</button>
+        <label class="fileBtn">Load analysis spec<input id="specFile" type="file" accept=".json"></label>
+      </div>
+      <div id="reportMsg" class="small muted"></div>
+    </div>
+  </section>
+</main>
+
+<main id="tab-methods" class="tab hide">
+  <section class="col wide prose" id="methods"></section>
+</main>
+
+<footer class="small muted">cfsdsm <span id="ver"></span> · pyCUFSM (LGPL-3.0, vendored unmodified) · CUFSM v5 cFSM port (MIT origin) · Pyodide · Plotly.js. No repository-wide licence; ask the author before redistribution.</footer>
+<script src="assets/methods.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

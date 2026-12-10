@@ -1,0 +1,70 @@
+/* cfsopt browser tools: shared styles. Light and dark from the same roles. */
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff; --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --muted: #c2c2c2;
+  --good: #0aac23; --critical: #dc3c3d; --warning: #fbb315; --good-text: #006c10;
+  --band: rgba(37,125,224,0.10);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --muted: #474747;
+    --good-text: #53c556; --band: rgba(51,140,237,0.16);
+  }
+}
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --muted: #474747;
+    --good-text: #53c556; --band: rgba(51,140,237,0.16);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header.top { padding: 18px 24px 8px; max-width: 1280px; margin: 0 auto; }
+header.top h1 { font-size: 20px; margin: 0 0 4px; }
+header.top p { margin: 0; color: var(--text-secondary); max-width: 900px; }
+nav.crumbs { font-size: 13px; margin-bottom: 6px; }
+nav.crumbs a, a { color: var(--series-1); }
+main { max-width: 1280px; margin: 0 auto; padding: 8px 24px 32px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.grid2 { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+.note { font-size: 12.5px; color: var(--text-secondary); }
+.caution { border-left: 3px solid var(--warning); padding: 8px 12px; background: var(--surface-1);
+  border-radius: 6px; margin: 8px 0 14px; font-size: 13px; }
+h2 { font-size: 15px; margin: 0 0 10px; }
+label.ctl { display: block; margin: 10px 0 2px; font-weight: 600; font-size: 13px; }
+label.ctl span.v { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--series-1); }
+select, button { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--axis);
+  background: var(--surface-1); color: var(--text-primary); }
+button { cursor: pointer; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.tile .k { font-size: 12px; color: var(--text-secondary); }
+.tile .v { font-size: 22px; font-weight: 600; }
+.tile .d { font-size: 12px; color: var(--text-secondary); }
+.tile .d.up { color: var(--good-text); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--grid); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.status { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.status.ok::before { content: "✓"; color: var(--good); }
+.status.bad::before { content: "✕"; color: var(--critical); }
+svg text { fill: var(--text-secondary); font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; }
+svg .gridline { stroke: var(--grid); stroke-width: 1; }
+svg .axis { stroke: var(--axis); stroke-width: 1; }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 12px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.15); display: none; z-index: 10; font-variant-numeric: tabular-nums; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin: 4px 0 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 24px; font-size: 12px; color: var(--text-secondary); }

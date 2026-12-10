@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Section explorer · cfsopt</title>
+<meta name="description" content="An interactive section explorer for a stiffened cold-formed steel zed purlin. Sliders change depth, flange, lip and gauge; the page draws the section, shows mass, a Eurocode 3 moment estimate and pass or fail checks, and plots thousands of candidates as mass against moment.">
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  #sec svg { width: 100%; height: 360px; }
+  #sec .ref { stroke: var(--muted); fill: none; stroke-dasharray: 5 4; stroke-width: 1.5; }
+  #sec .cur { stroke: var(--series-1); fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  #sec .dim { stroke: var(--axis); stroke-width: 1; }
+  #scatter svg { width: 100%; height: 420px; display: block; }
+  .dot-pass { fill: var(--series-1); fill-opacity: 0.55; }
+  .dot-fail { fill: none; stroke: var(--muted); stroke-width: 1; }
+  .dot-sel { fill: none; stroke: var(--text-primary); stroke-width: 2; }
+  .ref-mark { fill: var(--series-2); stroke: var(--surface-1); stroke-width: 2; }
+  .target { stroke: var(--series-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  @media (max-width: 900px) { .row2 { grid-template-columns: 1fr; } }
+  tr.pick { cursor: pointer; } tr.pick:hover { background: var(--band); }
+</style>
+</head>
+<body>
+<header class="top">
+  <nav class="crumbs"><a href="../index.html">cfsopt tools</a> › Section explorer</nav>
+  <h1>Section explorer</h1>
+  <p>Change the depth, flange, lip and gauge of the stiffened zed and see its shape, mass and
+  EN 1993-1-3 moment estimate, and whether it passes the code and manufacturing checks. Every
+  point on the chart is one buildable candidate from the design space.</p>
+</header>
+<main>
+  <div class="caution"><b>Screening estimate, not a design check.</b> M<sub>c,Rd</sub> is the
+  EN 1993-1-3 effective-section estimate used to filter candidates. It is conservative against
+  the tests (0.87 for Z-W170T1.6). Manufacturing limits are placeholders until confirmed. FE runs
+  decide which designs are kept. <span id="meta" class="note"></span></div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Section</h2>
+      <label class="ctl" for="h">Depth h <span class="v" id="hv"></span></label>
+      <input type="range" id="h">
+      <label class="ctl" for="b1">Top flange b<sub>1</sub> <span class="v" id="b1v"></span></label>
+      <input type="range" id="b1">
+      <label class="ctl" for="c1">Top lip c<sub>1</sub> <span class="v" id="c1v"></span></label>
+      <input type="range" id="c1">
+      <label class="ctl" for="t">Gauge t</label>
+      <select id="t" style="width:100%"></select>
+      <p class="note" id="derived"></p>
+      <button id="toref" type="button">Nearest to reference Z-W170T1.6</button>
+      <h2 style="margin-top:16px">Checks</h2>
+      <div id="checks"></div>
+    </div>
+    <div>
+      <div class="tiles" id="tiles"></div>
+      <div class="card" id="sec">
+        <h2>Centreline shape <span class="note">(sharp corners; dashed = reference Z-W170T1.6)</span></h2>
+        <svg id="secsvg" role="img" aria-label="Section drawing"></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="scatter" style="margin-top:16px">
+    <h2>All candidates: mass against moment estimate</h2>
+    <div class="legend">
+      <span><i style="background:var(--series-1);opacity:.55"></i>passes all checks</span>
+      <span><i style="border:1px solid var(--muted)"></i>fails a check</span>
+      <span><i style="background:var(--series-2)"></i>reference Z-W170T1.6</span>
+      <span><i style="border:2px solid var(--text-primary)"></i>selected</span>
+    </div>
+    <svg id="sc" role="img" aria-label="Scatter of mass against M_c,Rd for every candidate"></svg>
+    <p class="note">Up and to the left is better: more moment for less steel. The dashed line is the
+    reference section's estimate. Click a point to select it.</p>
+  </div>
+
+  <div class="row2">
+    <div class="card">
+      <h2>Lightest passing sections at or above the reference estimate</h2>
+      <table id="best"><thead><tr><th>h</th><th>b<sub>1</sub></th><th>c<sub>1</sub></th><th>t</th>
+        <th class="num">kg/m</th><th class="num">M<sub>c,Rd</sub></th><th class="num">vs ref mass</th></tr></thead><tbody></tbody></table>
+      <p class="note">Ranked by the code estimate only. The FE design loop then checks the
+      promising region; it does not rely on this ranking.</p>
+    </div>
+    <div class="card">
+      <h2>How to read this</h2>
+      <p class="note">Mass and M<sub>y</sub> come from the exact rounded section used in the Abaqus
+      model. M<sub>c,Rd</sub> uses effective widths and the distortional buckling reduction
+      χ<sub>d</sub> of the edge-stiffened flange. Bottom flange and lip follow the top ones with the
+      reference offsets; the web stiffeners, bend radius, lip angle (20°) and steel (f<sub>y</sub>
+      520 MPa) stay at the validated values, so every candidate is inside the model's validated scope
+      except for the geometry change itself.</p>
+      <p class="note">Data: <code>data/section_grid.js</code>, precomputed with the cfsopt research code.</p>
+    </div>
+  </div>
+</main>
+<footer>cfsopt research prototype · Meysam Bayat · Not for design.</footer>
+<div class="tip" id="tip"></div>
+<script src="../data/section_grid.js"></script>
+<script>
+(function () {
+  const D = window.SECTION_GRID, M = D.meta, C = D.checks;
+  const rows = D.grid.map(r => ({h:r[0], b1:r[1], c1:r[2], t:r[3], m:r[4], My:r[5], Mc:r[6], chi:r[7], ok:!!r[8], fail:r[9].map(i => C[i])}));
+  const key = r => r.h + "|" + r.b1 + "|" + r.c1 + "|" + r.t;
+  const byKey = new Map(rows.map(r => [key(r), r]));
+  const ref = D.reference;
+  const $ = id => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const f = (x, d) => (x == null ? "n/a" : Number(x).toFixed(d));
+  $("meta").textContent = "Grid generated " + M.generated + (M.commit ? " (commit " + M.commit + ")" : "") + ".";
+
+  // controls
+  function setRange(id, lo, hi, step) { const e = $(id); e.min = lo; e.max = hi; e.step = step; }
+  setRange("h", M.ranges.h[0], M.ranges.h[1], M.steps.h);
+  setRange("b1", M.ranges.b1[0], M.ranges.b1[1], M.steps.b1);
+  setRange("c1", M.ranges.c1[0], M.ranges.c1[1], M.steps.c1);
+  M.gauges.forEach(g => { const o = document.createElement("option"); o.value = g; o.textContent = g.toFixed(1) + " mm"; $("t").appendChild(o); });
+  const snap = (v, lo, st) => lo + Math.round((v - lo) / st) * st;
+  function toRef() {
+    $("h").value = snap(ref.h, M.ranges.h[0], M.steps.h);
+    $("b1").value = snap(ref.b1, M.ranges.b1[0], M.steps.b1);
+    $("c1").value = snap(ref.c1, M.ranges.c1[0], M.steps.c1);
+    $("t").value = ref.t;
+  }
+  $("toref").onclick = () => { toRef(); update(); };
+  ["h", "b1", "c1", "t"].forEach(id => $(id).addEventListener("input", update));
+
+  // geometry: port of cfsopt.screening.geometry.centreline_nodes (sharp corners)
+  function nodes(p) {
+    const t = p.t, hc = p.h - t, b1 = p.b1 - t, b2 = p.b2 - t, c1 = p.c1 - t / 2, c2 = p.c2 - t / 2;
+    const th = p.lip_angle * Math.PI / 180, sb = -1, ws = M.web_stiffeners, A = ws.A;
+    const n = [[b1 + c1 * Math.sin(th), hc - c1 * Math.cos(th)], [b1, hc], [0, hc]];
+    if (A > 0) { const zone = ws.D - t / 2, dv1 = zone - ws.return_dy; n.push([A, hc - dv1], [0, hc - zone], [0, zone], [sb * A, dv1]); }
+    n.push([0, 0], [sb * b2, 0], [sb * (b2 + c2 * Math.sin(th)), c2 * Math.cos(th)]);
+    return n;
+  }
+  const full = r => ({h: r.h, b1: r.b1, c1: r.c1, t: r.t, b2: r.b1 - M.b2_offset, c2: r.c1 - M.c2_offset, lip_angle: M.fixed.lip_angle});
+
+  function drawSection(r) {
+    const svg = $("secsvg"); svg.innerHTML = "";
+    const W = svg.clientWidth || 600, H = 360, pad = 30;
+    const cur = nodes(full(r)), rf = nodes(full(ref));
+    const all = cur.concat(rf);
+    const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const s = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0));
+    const ox = (W - s * (x1 - x0)) / 2 - s * x0, oy = H - (H - s * (y1 - y0)) / 2 + s * y0;
+    const P = pts => pts.map(p => (ox + s * p[0]).toFixed(1) + "," + (oy - s * p[1]).toFixed(1)).join(" ");
+    el("polyline", {points: P(rf), class: "ref"}, svg);
+    el("polyline", {points: P(cur), class: "cur", "stroke-width": Math.max(2, s * r.t)}, svg);
+    const hc = r.h - r.t;
+    el("line", {x1: ox - 14, y1: oy, x2: ox - 14, y2: oy - s * hc, class: "dim"}, svg);
+    const tx = el("text", {x: ox - 18, y: oy - s * hc / 2, "text-anchor": "end"}, svg); tx.textContent = "h " + r.h + " mm";
+    const tb = el("text", {x: ox + s * (r.b1 - r.t) / 2, y: oy - s * hc - 8, "text-anchor": "middle"}, svg); tb.textContent = "b₁ " + r.b1 + " mm";
+  }
+
+  function tiles(r) {
+    const dm = 100 * (r.m / ref.m - 1), dM = r.Mc != null ? 100 * (r.Mc / ref.Mc - 1) : null;
+    const T = [
+      ["Mass", f(r.m, 3) + " kg/m", (dm <= 0 ? "▼ " : "▲ ") + f(Math.abs(dm), 1) + "% vs reference", dm < 0],
+      ["M_c,Rd estimate", f(r.Mc, 2) + " kN m", dM == null ? "" : (dM >= 0 ? "▲ " : "▼ ") + f(Math.abs(dM), 1) + "% vs reference", dM != null && dM >= 0],
+      ["Elastic M_y", f(r.My, 2) + " kN m", "f_y × W_el, gross", false],
+      ["Distortional χ_d", f(r.chi, 3), "1.0 = no reduction", false],
+    ];
+    $("tiles").innerHTML = T.map(t => `<div class="tile"><div class="k">${t[0].replace("_c,Rd", "<sub>c,Rd</sub>").replace("_y", "<sub>y</sub>").replace("_d", "<sub>d</sub>")}</div><div class="v">${t[1]}</div><div class="d${t[3] ? " up" : ""}">${t[2]}</div></div>`).join("");
+  }
+
+  function checks(r) {
+    const t = r.t, b = r.b1, c = r.c1, h = r.h;
+    const L = [
+      ["Screen result", r.ok ? "passes" : "fails", r.ok],
+      ["b₁/t ≤ 60", f(b / t, 1), !r.fail.includes("ec3_b1_over_t")],
+      ["c₁/t ≤ 50", f(c / t, 1), !r.fail.includes("ec3_c1_over_t")],
+      ["h/t ≤ 500", f(h / t, 0), !r.fail.includes("ec3_h_over_t")],
+      ["0.2 ≤ c₁/b₁ ≤ 0.6", f(c / b, 3), !r.fail.some(x => x.startsWith("ec3_c1_over_b1"))],
+      ["0.2 ≤ c₂/b₂ ≤ 0.6", f((c - M.c2_offset) / (b - M.b2_offset), 3), !r.fail.some(x => x.startsWith("ec3_c2_over_b2"))],
+    ];
+    const other = r.fail.filter(x => !/^ec3_(b1_over_t|c1_over_t|h_over_t|c1_over_b1|c2_over_b2)/.test(x));
+    other.forEach(x => L.push([x.replace(/_/g, " "), "", false]));
+    $("checks").innerHTML = "<table>" + L.map(l => `<tr><td>${l[0]}</td><td class="num">${l[1]}</td><td><span class="status ${l[2] ? "ok" : "bad"}">${l[2] ? "pass" : "fail"}</span></td></tr>`).join("") + "</table>";
+  }
+
+  // scatter
+  const sc = $("sc"); let S = null;
+  function drawScatter() {
+    sc.innerHTML = "";
+    const W = sc.clientWidth || 900, H = 420, L = 56, R = 16, T = 12, B = 40;
+    const v = rows.filter(r => r.Mc != null);
+    const mx = [Math.min(...v.map(r => r.m)), Math.max(...v.map(r => r.m))];
+    const my = [0, Math.max(...v.map(r => r.Mc)) * 1.05];
+    const X = m => L + (m - mx[0]) / (mx[1] - mx[0]) * (W - L - R);
+    const Y = q => H - B - (q - my[0]) / (my[1] - my[0]) * (H - T - B);
+    for (let q = 0; q <= my[1]; q += 2) { el("line", {x1: L, x2: W - R, y1: Y(q), y2: Y(q), class: "gridline"}, sc); const t = el("text", {x: L - 6, y: Y(q) + 4, "text-anchor": "end"}, sc); t.textContent = q; }
+    for (let m = Math.ceil(mx[0] * 2) / 2; m <= mx[1]; m += 0.5) { const t = el("text", {x: X(m), y: H - B + 16, "text-anchor": "middle"}, sc); t.textContent = m.toFixed(1); }
+    el("line", {x1: L, x2: W - R, y1: H - B, y2: H - B, class: "axis"}, sc);
+    const xl = el("text", {x: (L + W - R) / 2, y: H - 6, "text-anchor": "middle"}, sc); xl.textContent = "Mass (kg/m)";
+    const yl = el("text", {x: 14, y: (T + H - B) / 2, "text-anchor": "middle", transform: `rotate(-90 14 ${(T + H - B) / 2})`}, sc); yl.textContent = "M_c,Rd estimate (kN m)";
+    el("line", {x1: L, x2: W - R, y1: Y(ref.Mc), y2: Y(ref.Mc), class: "target"}, sc);
+    const g = el("g", {}, sc);
+    v.forEach(r => { r._x = X(r.m); r._y = Y(r.Mc); el("circle", {cx: r._x, cy: r._y, r: r.ok ? 3 : 2.5, class: r.ok ? "dot-pass" : "dot-fail"}, g); });
+    el("circle", {cx: X(ref.m), cy: Y(ref.Mc), r: 6, class: "ref-mark"}, sc);
+    const rl = el("text", {x: X(ref.m) + 9, y: Y(ref.Mc) - 8}, sc); rl.textContent = "Z-W170T1.6"; rl.style.fill = "var(--text-primary)";
+    S = {X, Y, v, sel: el("circle", {r: 7, class: "dot-sel"}, sc)};
+  }
+  function nearest(e) {
+    const b = sc.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+    let best = null, d = 144;
+    for (const r of S.v) { const dd = (r._x - x) ** 2 + (r._y - y) ** 2; if (dd < d) { d = dd; best = r; } }
+    return best;
+  }
+  const tip = $("tip");
+  sc.addEventListener("mousemove", e => { const r = nearest(e); if (!r) { tip.style.display = "none"; return; }
+    tip.innerHTML = `h ${r.h} · b₁ ${r.b1} · c₁ ${r.c1} · t ${r.t}<br>${f(r.m, 3)} kg/m · M<sub>c,Rd</sub> ${f(r.Mc, 2)} kN m<br>${r.ok ? "passes all checks" : "fails: " + r.fail.join(", ")}`;
+    tip.style.display = "block"; tip.style.left = (e.clientX + 14) + "px"; tip.style.top = (e.clientY + 10) + "px"; });
+  sc.addEventListener("mouseleave", () => tip.style.display = "none");
+  sc.addEventListener("click", e => { const r = nearest(e); if (r) select(r); });
+
+  function select(r) { $("h").value = r.h; $("b1").value = r.b1; $("c1").value = r.c1; $("t").value = r.t; update(); }
+
+  function bestTable() {
+    const b = rows.filter(r => r.ok && r.Mc != null && r.Mc >= ref.Mc).sort((a, c) => a.m - c.m).slice(0, 10);
+    $("best").querySelector("tbody").innerHTML = b.map((r, i) => `<tr class="pick" data-i="${i}"><td>${r.h}</td><td>${r.b1}</td><td>${r.c1}</td><td>${r.t}</td><td class="num">${f(r.m, 3)}</td><td class="num">${f(r.Mc, 2)}</td><td class="num">${f(100 * (r.m / ref.m - 1), 1)}%</td></tr>`).join("");
+    $("best").querySelectorAll("tr.pick").forEach(tr => tr.onclick = () => select(b[+tr.dataset.i]));
+  }
+
+  function update() {
+    const k = [+$("h").value, +$("b1").value, +$("c1").value, +$("t").value];
+    $("hv").textContent = k[0] + " mm"; $("b1v").textContent = k[1] + " mm"; $("c1v").textContent = k[2] + " mm";
+    const r = byKey.get(k.join("|"));
+    if (!r) return;
+    $("derived").textContent = `Bottom flange b₂ = ${f(r.b1 - M.b2_offset, 2)} mm, bottom lip c₂ = ${f(r.c1 - M.c2_offset, 2)} mm (reference offsets).`;
+    tiles(r); checks(r); drawSection(r);
+    if (S && r.Mc != null) { S.sel.setAttribute("cx", S.X(r.m)); S.sel.setAttribute("cy", S.Y(r.Mc)); }
+  }
+  toRef(); drawScatter(); bestTable(); update();
+  window.addEventListener("resize", () => { drawScatter(); update(); });
+})();
+</script>
+</body>
+</html>

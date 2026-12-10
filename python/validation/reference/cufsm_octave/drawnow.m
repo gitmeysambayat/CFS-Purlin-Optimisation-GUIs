@@ -1,0 +1,2 @@
+function drawnow(varargin)
+end

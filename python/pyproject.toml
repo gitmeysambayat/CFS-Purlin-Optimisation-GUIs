@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cfsdsm"
+version = "0.1.0.dev0"
+description = "Thin-walled section geometry, FSM/cFSM elastic buckling (pyCUFSM) and AISI S100 Direct Strength Method checks"
+readme = "README.md"
+requires-python = ">=3.10"
+# NumPy is capped below 2.3 because parts of pyCUFSM 0.2.0 fail with newer NumPy
+# (int() of arrays). Pyodide 0.27.7 ships NumPy 2.0.2 and SciPy 1.14.1, the tested pair.
+dependencies = ["numpy>=1.23,<2.3", "scipy>=1.9"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+cfsdsm = "cfsdsm.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validation viewer · cfsopt</title>
+<meta name="description" content="A validation viewer comparing a finite element model of cold-formed steel zed beams with published four-point bending tests and a Eurocode 3 estimate. Dot charts of peak moment and sensitivity runs, with stiffness, failure mode and reproducibility tables.">
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  svg.chart { width: 100%; display: block; }
+  .m-test { fill: var(--text-primary); }
+  .m-fe { fill: var(--series-1); stroke: var(--surface-1); stroke-width: 2; }
+  .m-ec3 { fill: var(--series-2); stroke: var(--surface-1); stroke-width: 2; }
+  .err { stroke: var(--text-primary); stroke-width: 2; stroke-linecap: round; }
+  .band { fill: var(--band); }
+  .meanline { stroke: var(--text-primary); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .stem { stroke: var(--axis); stroke-width: 2; }
+  .lbl { fill: var(--text-primary); font-size: 12px; }
+  .tag { font-size: 11px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <nav class="crumbs"><a href="../index.html">cfsopt tools</a> › Validation viewer</nav>
+  <h1>Validation viewer</h1>
+  <p>How well the parametric Abaqus model predicts the published four-point bending tests on
+  paired zeds, how sensitive it is to the modelling choices, and how the fast EN 1993-1-3
+  estimate compares with both.</p>
+</header>
+<main>
+  <div class="tiles">
+    <div class="tile"><div class="k">Benchmark Z-W170T1.6, FE vs test</div><div class="v">−3.0%</div><div class="d">peak moment, 12.17 vs 12.54 kN m</div></div>
+    <div class="tile"><div class="k">Independent Z-W145T1.5, FE vs test</div><div class="v">−4.5%</div><div class="d">not used to set up the model</div></div>
+    <div class="tile"><div class="k">Sensitivity runs inside test ±1 SD</div><div class="v">8 of 8</div><div class="d">mesh, braces, imperfection, cold work, cleat</div></div>
+    <div class="tile"><div class="k">PC vs HPC, same input</div><div class="v">0.001%</div><div class="d">54.2668 vs 54.2662 kN</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Peak moment: test, FE model and EN 1993-1-3 estimate</h2>
+    <div class="legend">
+      <span><i style="background:var(--text-primary)"></i>test mean ± 1 SD (4 tests each)</span>
+      <span><i style="background:var(--series-1)"></i>FE model</span>
+      <span><i style="background:var(--series-2)"></i>EN 1993-1-3 screening estimate</span>
+    </div>
+    <svg class="chart" id="mom" height="190" role="img" aria-label="Peak moment per specimen"></svg>
+    <table id="momtab" style="margin-top:8px"><thead><tr><th>Specimen</th><th>Role</th><th class="num">Test (kN m)</th><th class="num">FE</th><th class="num">FE / test</th><th class="num">EN 1993-1-3</th><th class="num">EC3 / test</th></tr></thead><tbody></tbody></table>
+    <p class="note">The code estimate sits below the tests (0.87 and 0.80), as a design-level method should.
+    That is why the design loop uses it only to screen candidates, and the FE model to rank them.</p>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>Sensitivity of the Z-W170T1.6 peak load to modelling choices</h2>
+    <div class="legend">
+      <span><i style="background:var(--band);border:1px solid var(--series-1)"></i>test mean ± 1 SD (50.1 to 61.7 kN)</span>
+      <span><i style="background:var(--series-1)"></i>FE run</span>
+    </div>
+    <svg class="chart" id="sens" height="300" role="img" aria-label="Peak load for each sensitivity case"></svg>
+    <p class="note">Every case stays inside the scatter of the four tests. The brace spacing matters most:
+    the two papers on this test series report 300 to 400 mm and about 900 mm.</p>
+  </div>
+
+  <div class="grid3" style="margin-top:16px">
+    <div class="card">
+      <h2>Stiffness</h2>
+      <table id="stiff"></table>
+      <p class="note">The model is about 10% stiffer than the test. An elastic run without braces
+      closes most of the gap, so the rigid-brace idealisation explains it. It has not been tuned
+      away: tuning against the same test would be calibration, not validation.</p>
+    </div>
+    <div class="card">
+      <h2>Failure mode</h2>
+      <p>FE: the compression flange and lip distort with web bending, two half-waves in the
+      constant-moment region.</p>
+      <p>Test: collapse soon after yield, with a local fold in the compression flange and web.</p>
+      <p class="note">Same region and plates. The post-peak fold is not traced by the FE run.
+      Automatic mode labels in the design loop are heuristic and marked as such.</p>
+    </div>
+    <div class="card">
+      <h2>Reproducibility</h2>
+      <table id="repro"></table>
+      <p class="note">The same input file gives the same answer on the PC and on the Hyperion2
+      cluster, so campaigns can be split across both.</p>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>Sources and limits</h2>
+    <p class="note">Tests: Nguyen, Pham, Cartwright and English (2017), <i>Design of new cold rolled
+    purlins by experimental testing and Direct Strength Method</i>, Thin-Walled Structures 118,
+    105–112 (Table 4, mean ± SD of 4 tests). Stiffness and displacement at peak come from one
+    digitised curve (DIG); the digitised curve itself is not shared here. Material is from the
+    published coupon values; there are no own coupon tests. FE: Abaqus/Standard 2025, S4R shells,
+    5 mm mesh, imperfection from the lowest compression-side buckling mode.</p>
+  </div>
+</main>
+<footer>cfsopt research prototype · Meysam Bayat · Not for design.</footer>
+<div class="tip" id="tip"></div>
+<script src="../data/validation.js"></script>
+<script>
+(function () {
+  const V = window.VALIDATION, NS = "http://www.w3.org/2000/svg", $ = id => document.getElementById(id);
+  const el = (tag, a, p) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+  const txt = (p, x, y, s, a) => { const t = el("text", Object.assign({x, y}, a || {}), p); t.textContent = s; return t; };
+  const tip = $("tip");
+  const hover = (node, html) => { node.addEventListener("mousemove", e => { tip.innerHTML = html; tip.style.display = "block"; tip.style.left = (e.clientX + 14) + "px"; tip.style.top = (e.clientY + 10) + "px"; }); node.addEventListener("mouseleave", () => tip.style.display = "none"); };
+
+  function axisX(svg, X, lo, hi, step, y0, y1, label) {
+    for (let v = lo; v <= hi + 1e-9; v += step) { el("line", {x1: X(v), x2: X(v), y1: y0, y2: y1, class: "gridline"}, svg); txt(svg, X(v), y1 + 14, v, {"text-anchor": "middle"}); }
+    txt(svg, (X(lo) + X(hi)) / 2, y1 + 30, label, {"text-anchor": "middle"});
+  }
+
+  function moments() {
+    const svg = $("mom"); svg.innerHTML = "";
+    const W = svg.clientWidth || 900, L = 150, R = 20, top = 10, rowH = 60;
+    const lo = 6, hi = 15, X = v => L + (v - lo) / (hi - lo) * (W - L - R);
+    const y1 = top + rowH * V.specimens.length;
+    axisX(svg, X, lo, hi, 1, top, y1, "Peak moment (kN m)");
+    V.specimens.forEach((s, i) => {
+      const y = top + rowH * i + rowH / 2;
+      txt(svg, L - 10, y + 4, s.name, {"text-anchor": "end", class: "lbl"});
+      el("line", {x1: X(s.test - s.sd), x2: X(s.test + s.sd), y1: y, y2: y, class: "err"}, svg);
+      const t = el("rect", {x: X(s.test) - 5, y: y - 5, width: 10, height: 10, class: "m-test"}, svg);
+      const f = el("circle", {cx: X(s.fe), cy: y - 14, r: 6, class: "m-fe"}, svg);
+      const c = el("circle", {cx: X(s.ec3), cy: y + 14, r: 6, class: "m-ec3"}, svg);
+      txt(svg, X(s.fe) + 10, y - 10, "FE " + s.fe.toFixed(2));
+      txt(svg, X(s.ec3) + 10, y + 18, "EC3 " + s.ec3.toFixed(2));
+      txt(svg, X(s.test + s.sd) + 8, y + 4, "test " + s.test.toFixed(2) + " ± " + s.sd.toFixed(2));
+      hover(t, `${s.name}<br>Test mean ${s.test} ± ${s.sd} kN m (n = ${s.n})`);
+      hover(f, `${s.name}<br>FE ${s.fe} kN m (${(100 * (s.fe / s.test - 1)).toFixed(1)}% vs test)`);
+      hover(c, `${s.name}<br>EN 1993-1-3 estimate ${s.ec3} kN m (${(s.ec3 / s.test).toFixed(2)} × test)`);
+    });
+    $("momtab").querySelector("tbody").innerHTML = V.specimens.map(s => `<tr><td>${s.name}</td><td>${s.role}</td><td class="num">${s.test.toFixed(2)} ± ${s.sd.toFixed(2)}</td><td class="num">${s.fe.toFixed(2)}</td><td class="num">${(s.fe / s.test).toFixed(3)}</td><td class="num">${s.ec3.toFixed(2)}</td><td class="num">${(s.ec3 / s.test).toFixed(2)}</td></tr>`).join("");
+  }
+
+  function sensitivity() {
+    const S = V.sensitivity, svg = $("sens"); svg.innerHTML = "";
+    const W = svg.clientWidth || 900, L = 300, R = 60, top = 8, rowH = 30;
+    const lo = 48, hi = 64, X = v => L + (v - lo) / (hi - lo) * (W - L - R);
+    const y1 = top + rowH * S.cases.length;
+    svg.setAttribute("height", y1 + 40);
+    el("rect", {x: X(S.band[0]), y: top, width: X(S.band[1]) - X(S.band[0]), height: y1 - top, class: "band"}, svg);
+    axisX(svg, X, lo, hi, 2, top, y1, "Peak jack load on the pair (kN)");
+    el("line", {x1: X(S.test_mean), x2: X(S.test_mean), y1: top, y2: y1, class: "meanline"}, svg);
+    txt(svg, X(S.test_mean) + 4, top + 10, "test mean " + S.test_mean);
+    S.cases.forEach((c, i) => {
+      const y = top + rowH * i + rowH / 2;
+      txt(svg, L - 10, y + 4, c.name, {"text-anchor": "end", class: "lbl", "font-weight": c.base ? 600 : 400});
+      el("line", {x1: X(lo), x2: X(c.P), y1: y, y2: y, class: "stem"}, svg);
+      const d = el("circle", {cx: X(c.P), cy: y, r: c.base ? 7 : 5.5, class: "m-fe"}, svg);
+      txt(svg, X(c.P) + 10, y + 4, c.P.toFixed(2));
+      hover(d, `${c.name}<br>${c.P} kN (${(100 * (c.P / S.test_mean - 1)).toFixed(1)}% vs test mean)`);
+    });
+  }
+
+  const tab = (id, rows) => $(id).innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td><span class="tag">${r[2]}</span></td></tr>`).join("");
+  tab("stiff", V.stiffness); tab("repro", V.reproducibility);
+  moments(); sensitivity();
+  window.addEventListener("resize", () => { moments(); sensitivity(); });
+})();
+</script>
+</body>
+</html>

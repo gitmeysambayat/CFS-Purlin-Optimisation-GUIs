@@ -1,0 +1,7 @@
+{
+  "cases": 2000,
+  "max_relative_difference": {
+    "compression": 0.0,
+    "flexure": 0.0
+  }
+}

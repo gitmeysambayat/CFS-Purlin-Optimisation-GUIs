@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cfsopt browser tools</title>
+<meta name="description" content="A landing page listing browser tools for exploring cold-formed steel zed purlin optimisation: a section explorer, a validation viewer and planned design-loop views. Plain table of tools with status and a data-and-scope note.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="top">
+  <h1>cfsopt browser tools</h1>
+  <p>Browser tools by <b>Meysam Bayat</b> for exploring finite-element-driven, code-screened shape
+  optimisation of cold-formed steel zed purlins. They are built from the <code>cfsopt</code> research code (FE model, EN 1993-1-3 screen and
+  surrogate-guided search), which is kept private.</p>
+</header>
+<main>
+  <div class="card">
+    <table>
+      <thead><tr><th>Tool</th><th>What you can do</th><th>Data</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td><a href="section-explorer/index.html">Section explorer</a></td>
+          <td>Change depth, flange, lip and gauge; see the shape, mass, EN 1993-1-3 moment estimate and every check, and compare all 5,832 buildable candidates.</td>
+          <td>Screening module, exact FE section geometry</td><td><span class="status ok">ready</span></td></tr>
+        <tr><td><a href="buckling-dsm/index.html">Buckling and DSM</a></td>
+          <td>Build any cold-formed section, get finite strip signature curves with pure local, distortional and global modes, view and animate buckled shapes, and get AISI S100-16 DSM resistances with every equation. Compare sections and export a report.</td>
+          <td>Python engine run in the browser (Pyodide); checked against CUFSM</td><td><span class="status ok">new</span></td></tr>
+        <tr><td><a href="validation/index.html">Validation viewer</a></td>
+          <td>Compare the FE model with the published tests and the code estimate, and see how the modelling choices move the result.</td>
+          <td>Published test values, own Abaqus runs</td><td><span class="status ok">ready</span></td></tr>
+        <tr><td>Design-loop explorer</td>
+          <td>Every FE candidate run as mass against moment, with the surrogate's confidence and the lightest design that meets the target.</td>
+          <td>Design-loop results database</td><td class="note">after the current campaign</td></tr>
+        <tr><td>Adaptive vs fixed comparison</td>
+          <td>How fast the surrogate-guided search finds a lighter section compared with an equal-budget fixed sample.</td>
+          <td>Design-loop results database</td><td class="note">after the current campaign</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h2>Data and scope</h2>
+    <p class="note">The moment estimate in the explorer is a screening value, not a design check, and the
+    manufacturing limits are placeholders until confirmed. The FE model is validated on two published
+    specimens (−3.0% and −4.5% on peak moment). Use matching section dimensions across tools. Research
+    prototype, not for design.</p>
+  </div>
+</main>
+<footer>No repository-wide licence is provided. Obtain the author's permission before redistributing code, data or images.</footer>
+</body>
+</html>
