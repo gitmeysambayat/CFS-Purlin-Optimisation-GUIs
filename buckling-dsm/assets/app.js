@@ -568,7 +568,10 @@ function renderCompare() {
     { margin: { l: 40, r: 10, t: 10, b: 30 }, xaxis: { scaleanchor: "y" }, legend: { orientation: "h" }, font: { size: 10 } }, { responsive: true, displaylogo: false });
   const a = state.cmpAct;
   const ents = list.filter((e) => e.actions[a]);
-  const ymax = 3 * Math.max(...ents.map((e) => Math.min(...e.actions[a].cr))) / ACT[a].div;
+  // scale to the buckling range of interest: the long-wave tail of a braced member tends to zero, so
+  // 3 x min(curve) flattens everything; use the local/distortional critical values where available
+  const crit = ents.map((e) => Math.max(e.actions[a].crL || 0, e.actions[a].crD || 0)).filter((v) => v > 0);
+  const ymax = (crit.length ? 1.8 * Math.max(...crit) : 3 * Math.max(...ents.map((e) => Math.min(...e.actions[a].cr)))) / ACT[a].div;
   Plotly.react("cmpSig", ents.map((e, k) => ({ x: e.actions[a].lengths, y: e.actions[a].cr.map((v) => v / ACT[a].div), mode: "lines", name: `${list.indexOf(e) + 1}`, line: { color: palette[list.indexOf(e) % 8] } })),
     { margin: { l: 60, r: 10, t: 10, b: 40 }, xaxis: { type: "log", title: "Half-wavelength (mm)" }, yaxis: { title: `${ACT[a].sym}cr (${ACT[a].unit})`, range: [0, ymax] }, legend: { orientation: "h" }, font: { size: 10 } }, { responsive: true, displaylogo: false });
 }
